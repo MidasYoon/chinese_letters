@@ -138,11 +138,17 @@ Promise.all([
   const fill=()=>{const s=+$('s').value,b=$('b'),old=b.value;b.length=1;b.options[0].text='모든 부수';
     for(const v of rad)if(!s||RS[v]===s)b.append(new Option(v+' 부수',v));
     b.value=[...b.options].some(o=>o.value===old)?old:''};
-  fill();
-  const top=()=>{render();scrollTo(0,0)}; // 고르면 결과의 처음부터 보여 준다
+  // 고른 조건을 주소의 # 뒤에 담아 새로고침해도 유지한다
+  const DEF={q:'',f:'all',s:'',b:''};
+  const save=()=>{const p=new URLSearchParams();for(const k in DEF){const v=k==='q'?$(k).value.trim():$(k).value;if(v!==DEF[k])p.set(k,v)}
+    history.replaceState(null,'',String(p)?'#'+p:location.pathname+location.search)};
+  const load=()=>{const p=new URLSearchParams(location.hash.slice(1));
+    for(const k in DEF){$(k).value=p.get(k)??DEF[k];if($(k).selectedIndex===-1)$(k).value=DEF[k];if(k==='s')fill()}};
+  const top=()=>{save();render();scrollTo(0,0)}; // 고르면 결과의 처음부터 보여 준다
   $('s').onchange=()=>{fill();top()};
-  $('f').onchange=$('b').onchange=top;let t;$('q').oninput=()=>{clearTimeout(t);t=setTimeout(render,150)};
-  render()}).catch(e=>{$('count').textContent='불러오지 못했습니다: '+e.message});
+  $('f').onchange=$('b').onchange=top;let t;$('q').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{save();render()},150)};
+  addEventListener('hashchange',()=>{load();render()});
+  load();render()}).catch(e=>{$('count').textContent='불러오지 못했습니다: '+e.message});
 </script>
 </body>
 </html>
