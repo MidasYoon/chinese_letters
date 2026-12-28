@@ -40,21 +40,35 @@ dl{margin:0 0 10px 50px;padding:8px 12px;background:var(--soft);border-radius:6p
 dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}dd.h{font-size:20px;line-height:1.5}
 @media(max-width:600px){h1{display:none}#q{flex-basis:100%}#f{flex-grow:2}#b{flex-basis:90px}dt{word-break:keep-all}dl{margin-left:4px;grid-template-columns:86px 1fr}li>ul{margin-left:18px}li li{padding-left:20px}li li::before{width:16px}}
 main{padding-bottom:60px}
+.k i{font-style:normal;font-size:12px;margin:0 6px 0 1px}
+.k i.m,.c .m{color:var(--acc);font-weight:600}
+.cs{display:flex;flex-wrap:wrap;gap:6px}
+.c{display:flex;flex-direction:column;align-items:center;min-width:64px;max-width:150px;padding:4px 6px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+.c b{font-size:24px;font-weight:400;line-height:1.3}
+.c small{font-size:12px;color:var(--mute);text-align:center;line-height:1.35;overflow-wrap:anywhere}
+.src{color:var(--mute);font-size:12px;margin:24px 0 0}
 </style>
 </head>
 <body>
 <header><div class="wrap">
 <h1>부분글자 트리</h1>
 <div class="bar">
-<input id="q" type="search" placeholder="글자, 훈음, 속한 한자 검색" aria-label="검색">
+<input id="q" type="search" placeholder="글자, 훈음, 속한 한자(훈음) 검색" aria-label="검색">
 <select id="f" aria-label="보기"><option value="all">전체</option><option value="tree">상위/하위 있는 것만</option><option value="check">확인 필요만</option></select>
 <select id="b" aria-label="부수"><option value="">모든 부수</option></select>
 </div>
 <p id="count" role="status">불러오는 중…</p>
 </div></header>
-<main class="wrap" id="out"></main>
+<main class="wrap"><div id="out"></div><p class="src">속한 한자의 훈음: libhangul 한자 사전 (Copyright © 2005, 2006 Choe Hwanjin, BSD 3조항 라이선스). <span class="m" style="color:var(--acc);font-weight:600">초록색</span> 음은 부분글자와 음이 같은 것입니다.</p></main>
 <script>
-const FILE='부분글자_분류안_모양_기준.csv';
+const FILE='부분글자_분류안_모양_기준.csv',HUN='한자_훈음.json';
+let HU={}; // 한자 → [[음, 뜻], ...]
+// 훈음 한 줄: 읽기마다 첫 번째 뜻 + 음
+function hun(c,full){const v=HU[c];if(!v)return '';
+  return v.map(([e,m])=>{if(!m)return e;const ms=full?m:m.split(',')[0].trim();return /[가-힣]$/.test(ms)&&ms.endsWith(e)?ms:ms+' '+e}).join(full?' / ':' · ')}
+const ums=c=>(HU[c]||[]).map(x=>x[0]);
+// 부분글자의 음: 사전에 있으면 사전, 없으면 이름 칸의 마지막 글자
+function pums(r){const u=new Set(ums(r[K.ch]));for(const part of (r[K.name]||'').split('|')){const w=part.trim().replace(/[(:)\s]+$/,'').split(/\s+/).pop();if(w&&/^[가-힣]+$/.test(w))u.add(w)}return u}
 const $=id=>document.getElementById(id);
 function parse(s){ // 따옴표를 처리하는 CSV 해석
   const rows=[];let r=[],c='',q=false;
@@ -75,9 +89,19 @@ function draw(n,show,hits){
   nm.append(el('span','',r[K.stroke]+'획'));
   if(n.kids.length)nm.append(el('span','','하위 '+n.kids.length));
   if(r[K.check])nm.append(el('span','w','확인 필요'));
-  t.append(nm,el('div','k',r[K.kr]||r[K.jp]));s.append(t);d.append(s);
+  const pu=pums(r),k=el('div','k');
+  for(const c of (r[K.kr]||r[K.jp]).split(/\s+/).filter(Boolean)){k.append(c);const e=ums(c);if(e.length)k.append(el('i',e.some(x=>pu.has(x))?'m':'',e.join('·')))}
+  t.append(nm,k);s.append(t);d.append(s);
   d.addEventListener('toggle',()=>{if(!d.open||d.children.length>1)return;
-    const dl=el('dl');for(const c of cols)if(r[c]&&c!==K.order)dl.append(el('dt','',c),el('dd',c===K.kr||c===K.jp?'h':'',r[c]));d.append(dl)});
+    const dl=el('dl');for(const c of cols)if(r[c]&&c!==K.order){
+      let dd;if(c===K.kr||c===K.jp){dd=el('dd');const w=el('div','cs');
+        for(const ch of r[c].split(/\s+/).filter(Boolean)){const b=el('span','c');b.append(el('b','',ch));const h=hun(ch);
+          if(h){const sm=el('small');for(const [i,part] of h.split(' · ').entries()){if(i)sm.append(' · ');const e=part.split(' ').pop();
+              if(pu.has(e)){sm.append(part.slice(0,part.length-e.length));sm.append(el('span','m',e))}else sm.append(part)}
+            b.append(sm);b.title=ch+' '+hun(ch,true)}
+          w.append(b)}dd.append(w)}
+      else dd=el('dd','',r[c]);
+      dl.append(el('dt','',c),dd)}d.append(dl)});
   li.append(d);
   const kids=n.kids.filter(k=>show.has(k));
   if(kids.length){const u=el('ul');kids.forEach(k=>u.append(draw(k,show,hits)));li.append(u)}
@@ -86,7 +110,7 @@ function render(){
   const q=$('q').value.trim().toLowerCase(),f=$('f').value,b=$('b').value;
   // 검색할 때는 트리에 속하지 않은 글자도 찾는다
   const hits=nodes.filter(n=>(!b||n.r[K.sort]===b)&&(f==='check'?n.r[K.check]:f==='all'||q||n.up||n.kids.length)
-    &&(!q||[K.ch,K.show,K.name,K.kr,K.jp,K.code].some(c=>n.r[c].toLowerCase().includes(q))));
+    &&(!q||[K.ch,K.show,K.name,K.kr,K.jp,K.code].some(c=>n.r[c].toLowerCase().includes(q))||(n.hs||(n.hs=(n.r[K.kr]+' '+n.r[K.jp]).split(/\s+/).map(c=>hun(c,true)).join(' '))).includes(q)));
   const show=new Set();for(const h of hits)for(let n=h;n;n=n.up)show.add(n);
   const mark=q||f==='check'?new Set(hits):null,out=document.createDocumentFragment();
   let cur=null,ul;
@@ -95,7 +119,10 @@ function render(){
     ul.append(draw(n,show,mark))}
   $('out').replaceChildren(out);
   $('count').textContent=hits.length?`${hits.length.toLocaleString()}자`+(f==='tree'&&!q?` (전체 ${nodes.length.toLocaleString()}자 중)`:'')+' · 글자를 누르면 상세 내용':'맞는 글자가 없습니다. 검색어나 보기 조건을 바꿔 보세요.'}
-fetch(encodeURIComponent(FILE),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('CSV를 찾을 수 없습니다 ('+r.status+')');return r.text()}).then(s=>{
+Promise.all([
+  fetch(encodeURIComponent(FILE),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('CSV를 찾을 수 없습니다 ('+r.status+')');return r.text()}),
+  fetch(encodeURIComponent(HUN),{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({})) // 훈음이 없어도 트리는 보여 준다
+]).then(([s,hu])=>{HU=hu;
   const rows=parse(s.replace(/^\uFEFF/,''));cols=rows.shift();
   K={ch:col('부분글자'),up:col('상위 부분글자'),sort:col('정렬 기준'),kr:col('속한 한국'),jp:col('속한 일본'),check:col('확인 필요'),show:col('화면 표기'),code:col('유니코드'),name:col('이름'),stroke:col('획수'),order:col('순서')};
   nodes=rows.filter(r=>r.length===cols.length).map(r=>({r:Object.fromEntries(cols.map((c,i)=>[c,r[i]])),kids:[],up:null}));
